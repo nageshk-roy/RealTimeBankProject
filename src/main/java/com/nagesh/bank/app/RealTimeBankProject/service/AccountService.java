@@ -19,6 +19,7 @@ import java.util.UUID;
 public class AccountService {
     private final AccountRepo accountRepo;
     private final TransactionRepo txnRepo;
+    private final AuditService  auditService;
    // private final NotificationService notificationService; // stubbed
 
     public Account createAccount(Long customerId, String currency) {
@@ -84,41 +85,53 @@ public class AccountService {
 
     @Transactional
     public void transfer(String idempotencyKey, TransferRequest req) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key required");
 
-        // If already processed, return silently (idempotent)
-        if (txnRepo.findByExternalId(idempotencyKey).isPresent()) return;
+        try {
 
-        // deterministic lock order to prevent deadlocks
-        String a1 = req.getFromAccount(), a2 = req.getToAccount();
-        String first = a1.compareTo(a2) <= 0 ? a1 : a2;
-        String second = first.equals(a1) ? a2 : a1;
 
-        var acc1 = accountRepo.findByAccountNumberForUpdate(first).orElseThrow();
-        var acc2 = accountRepo.findByAccountNumberForUpdate(second).orElseThrow();
+            if (idempotencyKey == null || idempotencyKey.isBlank())
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key required");
 
-        // map from locked entities back to logical from/to
-        Account from = acc1.getAccountNumber().equals(a1) ? acc1 : acc2;
-        Account to = from == acc1 ? acc2 : acc1;
+            // If already processed, return silently (idempotent)
+            if (txnRepo.findByExternalId(idempotencyKey).isPresent()) return;
+
+            // deterministic lock order to prevent deadlocks
+            String a1 = req.getFromAccount(),
+                    a2 = req.getToAccount();
+            String first = a1.compareTo(a2) <= 0 ? a1 : a2;
+            String second = first.equals(a1) ? a2 : a1;
+
+            var acc1 = accountRepo.findByAccountNumberForUpdate(first).orElseThrow();
+            var acc2 = accountRepo.findByAccountNumberForUpdate(second).orElseThrow();
+
+            // map from locked entities back to logical from/to
+            Account from = acc1.getAccountNumber().equals(a1) ? acc1 : acc2;
+            Account to = from == acc1 ? acc2 : acc1;
 
        /* if (!from.getCurrency.equals(req.getCurrency()) || !to.getCurrency().equals(req.getCurrency()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Currency mismatch");*/
 
-        if (from.getBalance().compareTo(req.getAmount()) < 0)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Insufficient funds");
+            if (from.getBalance().compareTo(req.getAmount()) < 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Insufficient funds");
 
-        // perform transfer
-        from.setBalance(from.getBalance().subtract(req.getAmount()));
-        to.setBalance(to.getBalance().add(req.getAmount()));
+            // perform transfer
+            from.setBalance(from.getBalance().subtract(req.getAmount()));
+            to.setBalance(to.getBalance().add(req.getAmount()));
 
-        TransactionRecord transactionRecord=new TransactionRecord();
-        transactionRecord.setAmount(req.getAmount());
-        transactionRecord.setToAccount(req.getToAccount());
-        transactionRecord.setStatus(TransactionRecord.Status.COMPLETED);
-        transactionRecord.setFromAccount(req.getFromAccount());
-        txnRepo.save(transactionRecord);
+            TransactionRecord transactionRecord = new TransactionRecord();
+            transactionRecord.setAmount(req.getAmount());
+            transactionRecord.setToAccount(req.getToAccount());
+            transactionRecord.setStatus(TransactionRecord.Status.COMPLETED);
+            transactionRecord.setFromAccount(req.getFromAccount());
+            // Success Audit (will commit if transaction commits)
+            auditService.saveAuditEvent("TRANSFER", "SUCCESS", "From " + req.getFromAccount() + " to " + req.getToAccount());
+            txnRepo.save(transactionRecord);
 
-        // publish/notify (sync stub)
+        } catch (Exception e) {
+            // Failure Audit (always committed, even if main txn rolls back)
+            auditService.saveAuditEvent("TRANSFER", "FAILED", e.getMessage());
+            throw e; // rollback the main transfer
+        }  // publish/notify (sync stub)
         //notificationService.notifyTx(tr);
     }
 }

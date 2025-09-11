@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/transfers")
 public class TransferController {
@@ -16,9 +19,13 @@ public class TransferController {
         this.svc = svc;
     }
 
-    @PostMapping
+    @PostMapping("/trasfer")
     public ResponseEntity<?> transfer(@RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody TransferRequest req) {
         svc.transfer(idempotencyKey, req);
         return ResponseEntity.ok().build();
+    }
+    @GetMapping("/{customerId}")
+    public Map<String, Object> getTransactions(@PathVariable String customerId) {
+        return Map.of("transactions", List.of("TXN1001 - Debit 2000", "TXN1002 - Credit 500"));
     }
 }

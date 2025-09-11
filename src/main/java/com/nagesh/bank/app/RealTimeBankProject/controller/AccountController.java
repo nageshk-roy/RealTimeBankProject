@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
@@ -40,5 +42,9 @@ public class AccountController {
         java.math.BigDecimal amount = new java.math.BigDecimal(String.valueOf(body.get("amount")));
         if (idempotencyKey==null) idempotencyKey = "withdraw-" + java.util.UUID.randomUUID();
         return ResponseEntity.ok(svc.withdraw(acc, amount, idempotencyKey));
+    }
+    @GetMapping("/{customerId}")
+    public Map<String, Object> getAccounts(@PathVariable String customerId) {
+        return Map.of("balance", 25000, "loan", 5000);
     }
 }

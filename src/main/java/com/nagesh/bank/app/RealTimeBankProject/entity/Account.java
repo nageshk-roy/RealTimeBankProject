@@ -1,12 +1,14 @@
 package com.nagesh.bank.app.RealTimeBankProject.entity;
 
 import jakarta.persistence.*;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "accounts", indexes = {@Index(columnList = "accountNumber", unique = true)})
+@EntityListeners(AuditingEntityListener.class)
 public class Account {
     public Long getId() {
         return id;
@@ -38,7 +40,7 @@ public class Account {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
-    public enum Status { ACTIVE, FROZEN, CLOSED }
+    public enum Status {ACTIVE, FROZEN, CLOSED}
 
     public String getAccountNumber() {
         return accountNumber;
@@ -81,31 +83,37 @@ public class Account {
     }
 
     public OffsetDateTime getCreatedAt() {
+
         return createdAt;
     }
 
     public void setCreatedAt(OffsetDateTime createdAt) {
+
         this.createdAt = createdAt;
     }
 
     public OffsetDateTime getUpdatedAt() {
+
         return updatedAt;
     }
 
     public void setUpdatedAt(OffsetDateTime updatedAt) {
+
         this.updatedAt = updatedAt;
     }
 
-    @PrePersist//@PrePersist is a shortcut to run some code automatically before inserting a new record into the database.
+    @PrePersist
+//@PrePersist is a shortcut to run some code automatically before inserting a new record into the database.
     public void prePersist() {
         if (balance == null) balance = BigDecimal.ZERO;
         if (status == null) status = Status.ACTIVE;
         createdAt = OffsetDateTime.now();
         updatedAt = createdAt;
     }
+
     @PreUpdate//runs before UPDATE (every modification).
-    public void preUpdate()
-    {
+    public void preUpdate() {
+
         updatedAt = OffsetDateTime.now();
     }
 }
